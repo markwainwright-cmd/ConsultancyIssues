@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Media Coverage Network Map</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Instrument+Serif:ital@0;1&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0c0e13;
+    color: #c8cad0;
+    font-family: 'DM Sans', sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  #container {
+    position: relative;
+    width: 100%;
+    height: 100vh;
+  }
+
+  svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .header {
+    position: absolute;
+    top: 24px;
+    left: 32px;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  .header h1 {
+    font-family: 'Instrument Serif', serif;
+    font-size: 26px;
+    font-weight: 400;
+    color: #e8e9ec;
+    letter-spacing: -0.02em;
+    margin-bottom: 4px;
+  }
+
+  .header p {
+    font-size: 12px;
+    color: #6b6e78;
+    font-weight: 400;
+  }
+
+  /* Legend */
+  .legend {
+    position: absolute;
+    bottom: 24px;
+    left: 32px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .legend-section-title {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #4a4d56;
+    font-weight: 600;
+    margin-bottom: 2px;
+  }
+
+  .legend-firms {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: #8a8d96;
+    cursor: pointer;
+    transition: opacity 0.2s;
+  }
+
+  .legend-item:hover { opacity: 0.7; }
+
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+
+  .legend-lines {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .legend-line-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    color: #6b6e78;
+    cursor: pointer;
+    transition: opacity 0.2s;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.04);
+  }
+
+  .legend-line-item:hover { background: rgba(255,255,255,0.06); }
+  .legend-line-item.active { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.12); }
+
+  .legend-line-swatch {
+    width: 18px;
+    height: 2px;
+    border-radius: 1px;
+  }
+
+  /* Tooltip */
+  .tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: #1a1d24;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 8px;
+    padding: 14px 16px;
+    max-width: 340px;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 100;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+  }
+
+  .tooltip.visible { opacity: 1; }
+
+  .tooltip-source {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #5a5d66;
+    margin-bottom: 5px;
+    font-weight: 500;
+  }
+
+  .tooltip-title {
+    font-family: 'Instrument Serif', serif;
+    font-size: 15px;
+    color: #e0e1e5;
+    line-height: 1.35;
+    margin-bottom: 8px;
+  }
+
+  .tooltip-theme {
+    font-size: 10px;
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 3px;
+    margin-bottom: 6px;
+    font-weight: 500;
+  }
+
+  .tooltip-lang {
+    font-size: 10px;
+    color: #6b6e78;
+    line-height: 1.5;
+    margin-top: 6px;
+    border-top: 1px solid rgba(255,255,255,0.05);
+    padding-top: 6px;
+  }
+
+  .tooltip-lang strong {
+    color: #8a8d96;
+    font-weight: 500;
+  }
+
+  /* Cluster labels */
+  .cluster-label {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    fill: #33363e;
+    font-weight: 600;
+    pointer-events: none;
+  }
+
+  /* Info panel */
+  .info-panel {
+    position: absolute;
+    top: 24px;
+    right: 28px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: flex-end;
+  }
+
+  .info-tag {
+    font-size: 10px;
+    color: #4a4d56;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.05);
+    padding: 4px 10px;
+    border-radius: 4px;
+  }
+
+  .info-tag span { color: #6b6e78; }
+</style>
+</head>
+<body>
+<div id="container">
+  <div class="header">
+    <h1>Spokesperson Coverage — Language Network</h1>
+    <p>21 articles · Jan–Mar 2026 · Nodes clustered by theme, edges by shared language patterns</p>
+  </div>
+
+  <div class="info-panel">
+    <div class="info-tag"><span>21</span> articles</div>
+    <div class="info-tag"><span>4</span> firms</div>
+    <div class="info-tag"><span>6</span> theme clusters</div>
+    <div class="info-tag"><span>7</span> language patterns</div>
+  </div>
+
+  <div class="legend">
+    <div>
+      <div class="legend-section-title">Firms</div>
+      <div class="legend-firms" id="firmLegend"></div>
+    </div>
+    <div>
+      <div class="legend-section-title">Language Connections — click to isolate</div>
+      <div class="legend-lines" id="langLegend"></div>
+    </div>
+  </div>
+
+  <div class="tooltip" id="tooltip"></div>
+
+  <svg id="network"></svg>
+</div>
+
+<script>
+const firmColors = {
+  'Accenture': '#d94f70',
+  'McKinsey': '#e8a838',
+  'KPMG': '#4fa8d9',
+  'PwC': '#6dd97a',
+};
+
+const themeColors = {
+  'AI Workforce Mandates': 'rgba(217,79,112,0.12)',
+  'AI Talent & Hiring': 'rgba(232,168,56,0.10)',
+  'AI Acquisitions & Partnerships': 'rgba(180,100,220,0.10)',
+  'Sponsorship & Brand Risk': 'rgba(109,217,122,0.10)',
+  'Governance & Scrutiny': 'rgba(220,160,80,0.10)',
+  'Labour Market & Leadership': 'rgba(79,168,217,0.10)',
+};
+
+const langPatterns = {
+  'Compulsion verbs': { color: '#d94f70', desc: '"tells", "links", "tracks", "risk losing out"' },
+  '"At scale"': { color: '#b86edb', desc: 'Shared corporate phrase across Accenture & KPMG' },
+  'Defensive / legalistic': { color: '#e8a838', desc: '"policies and procedures", "one of many advisers", "does not identify"' },
+  'Withdrawal language': { color: '#4fa8d9', desc: '"delete its name", "would not be commenting", "referred questions"' },
+  'AI era / transformation': { color: '#6dd9c0', desc: '"AI era", "reinvention", "redesigned processes", "master AI tools"' },
+  'Editorial scepticism': { color: '#e87838', desc: 'Scare quotes, "says… rivals say", "did not respond"' },
+  'Spokesperson attribution': { color: '#8888aa', desc: '"told", "said", "confirmed" — verb choice signals firm posture' },
+};
+
+const nodes = [
+  // AI Workforce Mandates (Accenture promotions cluster)
+  { id: 0, firm: 'Accenture', theme: 'AI Workforce Mandates', source: 'CNBC', title: 'Accenture tells senior staff to use AI tools or risk losing out on leadership promotions', shortTitle: 'AI tools or lose out', langTags: ['Compulsion verbs', 'Spokesperson attribution', 'AI era / transformation'] },
+  { id: 1, firm: 'Accenture', theme: 'AI Workforce Mandates', source: 'The Guardian', title: "Accenture 'links staff promotions to use of AI tools'", shortTitle: 'Links promotions to AI', langTags: ['Compulsion verbs', 'Editorial scepticism', 'Spokesperson attribution', 'AI era / transformation'] },
+  { id: 2, firm: 'Accenture', theme: 'AI Workforce Mandates', source: 'Fortune', title: 'Accenture trained 550,000 staff to use AI — promotions hinge on practice', shortTitle: '550k trained, promotions hinge', langTags: ['Compulsion verbs', '"At scale"', 'AI era / transformation', 'Spokesperson attribution'] },
+  { id: 3, firm: 'Accenture', theme: 'AI Workforce Mandates', source: 'Forbes', title: 'How To Qualify For $100,000+ Remote Jobs In 2026', shortTitle: 'Remote jobs / AI tracking', langTags: ['Compulsion verbs', 'AI era / transformation'] },
+
+  // AI Talent & Hiring
+  { id: 4, firm: 'McKinsey', theme: 'AI Talent & Hiring', source: 'Fortune', title: 'McKinsey challenges graduates to master AI tools as it shifts hiring toward liberal arts majors', shortTitle: 'Liberal arts AI shift', langTags: ['AI era / transformation', 'Editorial scepticism', 'Spokesperson attribution'] },
+  { id: 5, firm: 'KPMG', theme: 'AI Talent & Hiring', source: 'Business Insider', title: 'KPMG US is piloting a new intern program focused on critical thinking', shortTitle: 'Intern pilot — critical thinking', langTags: ['AI era / transformation', 'Spokesperson attribution'] },
+  { id: 6, firm: 'KPMG', theme: 'AI Talent & Hiring', source: 'City A.M.', title: "AI-enhanced deception: The audit industry's next big test", shortTitle: 'AI in audit', langTags: ['"At scale"', 'AI era / transformation', 'Spokesperson attribution'] },
+
+  // AI Acquisitions & Partnerships
+  { id: 7, firm: 'Accenture', theme: 'AI Acquisitions & Partnerships', source: 'Bloomberg', title: "Accenture Plans to Buy UK Palantir Rival Faculty in Consultancy's AI Push", shortTitle: 'Faculty acquisition', langTags: ['"At scale"', 'AI era / transformation'] },
+  { id: 8, firm: 'Accenture', theme: 'AI Acquisitions & Partnerships', source: 'Associated Press', title: 'Accenture to Acquire Verum Partners in Latin America', shortTitle: 'Verum Partners LatAm', langTags: ['AI era / transformation'] },
+  { id: 9, firm: 'Accenture', theme: 'AI Acquisitions & Partnerships', source: 'Fortune', title: 'OpenAI partners with McKinsey, BCG, Accenture, and Capgemini', shortTitle: 'OpenAI partnership', langTags: ['"At scale"', 'AI era / transformation'] },
+  { id: 10, firm: 'McKinsey', theme: 'AI Acquisitions & Partnerships', source: 'Fortune', title: 'OpenAI partners with McKinsey, BCG, Accenture, and Capgemini', shortTitle: 'OpenAI partnership (McKinsey)', langTags: ['"At scale"', 'AI era / transformation'] },
+  { id: 11, firm: 'McKinsey', theme: 'AI Acquisitions & Partnerships', source: 'Business Insider', title: 'McKinsey says it has 25,000 AI agents. Its rivals say that\'s not a metric of success.', shortTitle: '25,000 AI agents contested', langTags: ['Editorial scepticism', '"At scale"', 'Spokesperson attribution'] },
+
+  // Sponsorship & Brand Risk
+  { id: 12, firm: 'KPMG', theme: 'Sponsorship & Brand Risk', source: 'The Guardian', title: "KPMG asks Sydney writers' festival to delete its name from website", shortTitle: 'Writers\' fest name deletion', langTags: ['Withdrawal language', 'Spokesperson attribution'] },
+  { id: 13, firm: 'KPMG', theme: 'Sponsorship & Brand Risk', source: 'The Guardian', title: "Coles admits in court — KPMG festival story (duplicate)", shortTitle: 'Festival story (dup)', langTags: ['Withdrawal language', 'Spokesperson attribution'] },
+  { id: 14, firm: 'PwC', theme: 'Sponsorship & Brand Risk', source: 'Daily Mail', title: "How a woke DJ rant threw Australia's largest arts festival into chaos", shortTitle: 'Biennale sponsorship pull', langTags: ['Withdrawal language', 'Spokesperson attribution'] },
+
+  // Governance & Scrutiny
+  { id: 15, firm: 'McKinsey', theme: 'Governance & Scrutiny', source: 'Bloomberg', title: 'McKinsey Hands Over Its $20 Billion Investment Arm to Neuberger', shortTitle: '$20bn arm to Neuberger', langTags: ['Defensive / legalistic', 'Spokesperson attribution'] },
+  { id: 16, firm: 'McKinsey', theme: 'Governance & Scrutiny', source: 'Associated Press', title: 'After deadly explosion at US Steel mill — safety now falls to Nippon', shortTitle: 'US Steel safety scrutiny', langTags: ['Defensive / legalistic'] },
+  { id: 17, firm: 'Accenture', theme: 'Governance & Scrutiny', source: 'Bloomberg', title: 'US Has Investigated Claims That WhatsApp Chats Aren\'t Private', shortTitle: 'WhatsApp probe deflection', langTags: ['Withdrawal language', 'Defensive / legalistic'] },
+
+  // Labour Market & Leadership
+  { id: 18, firm: 'KPMG', theme: 'Labour Market & Leadership', source: 'City A.M.', title: "Bill Thomas' successor: KPMG top job up for grabs", shortTitle: 'Leadership succession', langTags: ['Withdrawal language', 'Spokesperson attribution'] },
+  { id: 19, firm: 'KPMG', theme: 'Labour Market & Leadership', source: 'Bloomberg', title: 'UK Recruiters Face Dire Year With Tough Jobs Market, AI Risk', shortTitle: 'UK jobs market warning', langTags: ['Spokesperson attribution'] },
+  { id: 20, firm: 'PwC', theme: 'Labour Market & Leadership', source: 'Bloomberg', title: 'Goldman Junior Bankers\' Photo Shoot in Hermes, Tom Ford', shortTitle: 'Goldman photo shoot (passing mention)', langTags: [] },
+];
+
+// Build language edges
+const edges = [];
+const langEdgeMap = {};
+Object.keys(langPatterns).forEach(lp => { langEdgeMap[lp] = []; });
+
+nodes.forEach((n, i) => {
+  nodes.forEach((m, j) => {
+    if (j <= i) return;
+    const shared = n.langTags.filter(t => m.langTags.includes(t));
+    shared.forEach(tag => {
+      edges.push({ source: i, target: j, lang: tag });
+      langEdgeMap[tag].push(edges.length - 1);
+    });
+  });
+});
+
+// Theme cluster positions (rough)
+const width = window.innerWidth;
+const height = window.innerHeight;
+const cx = width / 2;
+const cy = height / 2;
+const spread = Math.min(width, height) * 0.28;
+
+const themeCenters = {
+  'AI Workforce Mandates': { x: cx - spread * 0.85, y: cy - spread * 0.4 },
+  'AI Talent & Hiring': { x: cx - spread * 0.15, y: cy - spread * 0.75 },
+  'AI Acquisitions & Partnerships': { x: cx + spread * 0.7, y: cy - spread * 0.35 },
+  'Sponsorship & Brand Risk': { x: cx - spread * 0.65, y: cy + spread * 0.65 },
+  'Governance & Scrutiny': { x: cx + spread * 0.55, y: cy + spread * 0.55 },
+  'Labour Market & Leadership': { x: cx + spread * 0.05, y: cy + spread * 0.7 },
+};
+
+// Initialize node positions near cluster centers
+nodes.forEach(n => {
+  const c = themeCenters[n.theme];
+  n.x = c.x + (Math.random() - 0.5) * 80;
+  n.y = c.y + (Math.random() - 0.5) * 80;
+});
+
+// D3 setup
+const svg = d3.select('#network');
+const defs = svg.append('defs');
+
+// Glow filter
+const glow = defs.append('filter').attr('id', 'glow').attr('x', '-50%').attr('y', '-50%').attr('width', '200%').attr('height', '200%');
+glow.append('feGaussianBlur').attr('stdDeviation', '4').attr('result', 'blur');
+glow.append('feMerge').selectAll('feMergeNode').data(['blur', 'SourceGraphic']).enter().append('feMergeNode').attr('in', d => d);
+
+const g = svg.append('g');
+
+// Zoom
+const zoom = d3.zoom().scaleExtent([0.3, 3]).on('zoom', e => g.attr('transform', e.transform));
+svg.call(zoom);
+
+// Cluster background hulls
+const clusterG = g.append('g').attr('class', 'clusters');
+
+// Edges
+const edgeG = g.append('g').attr('class', 'edges');
+const edgeEls = edgeG.selectAll('line')
+  .data(edges)
+  .enter()
+  .append('line')
+  .attr('stroke', d => langPatterns[d.lang].color)
+  .attr('stroke-width', 1)
+  .attr('stroke-opacity', 0.15)
+  .attr('stroke-dasharray', d => {
+    if (d.lang === 'Spokesperson attribution') return '3,4';
+    if (d.lang === 'Editorial scepticism') return '6,3';
+    return 'none';
+  });
+
+// Nodes
+const nodeG = g.append('g').attr('class', 'nodes');
+const nodeEls = nodeG.selectAll('g')
+  .data(nodes)
+  .enter()
+  .append('g')
+  .attr('cursor', 'pointer')
+  .call(d3.drag()
+    .on('start', dragStart)
+    .on('drag', dragged)
+    .on('end', dragEnd));
+
+// Node circles
+nodeEls.append('circle')
+  .attr('r', d => 7 + d.langTags.length * 1.8)
+  .attr('fill', d => firmColors[d.firm])
+  .attr('fill-opacity', 0.75)
+  .attr('stroke', d => firmColors[d.firm])
+  .attr('stroke-width', 1.5)
+  .attr('stroke-opacity', 0.3)
+  .attr('filter', 'url(#glow)');
+
+// Node labels
+nodeEls.append('text')
+  .text(d => d.shortTitle)
+  .attr('dy', d => -(10 + d.langTags.length * 1.8))
+  .attr('text-anchor', 'middle')
+  .attr('font-family', 'DM Sans, sans-serif')
+  .attr('font-size', '9px')
+  .attr('fill', '#5a5d66')
+  .attr('fill-opacity', 0)
+  .attr('pointer-events', 'none');
+
+// Source badges
+nodeEls.append('text')
+  .text(d => d.source)
+  .attr('dy', d => (18 + d.langTags.length * 1.8))
+  .attr('text-anchor', 'middle')
+  .attr('font-family', 'DM Sans, sans-serif')
+  .attr('font-size', '7px')
+  .attr('fill', '#3a3d46')
+  .attr('fill-opacity', 0)
+  .attr('pointer-events', 'none');
+
+// Cluster labels
+const clusterLabels = g.append('g');
+Object.entries(themeCenters).forEach(([theme, pos]) => {
+  clusterLabels.append('text')
+    .attr('class', 'cluster-label')
+    .attr('x', pos.x)
+    .attr('y', pos.y - 70)
+    .attr('text-anchor', 'middle')
+    .text(theme);
+});
+
+// Simulation
+const simulation = d3.forceSimulation(nodes)
+  .force('charge', d3.forceManyBody().strength(-120))
+  .force('collide', d3.forceCollide().radius(d => 14 + d.langTags.length * 2))
+  .force('clusterX', d3.forceX(d => themeCenters[d.theme].x).strength(0.35))
+  .force('clusterY', d3.forceY(d => themeCenters[d.theme].y).strength(0.35))
+  .force('link', d3.forceLink(edges).id(d => d.id).distance(100).strength(0.02))
+  .alphaDecay(0.015)
+  .on('tick', ticked);
+
+function ticked() {
+  edgeEls
+    .attr('x1', d => d.source.x)
+    .attr('y1', d => d.source.y)
+    .attr('x2', d => d.target.x)
+    .attr('y2', d => d.target.y);
+
+  nodeEls.attr('transform', d => `translate(${d.x},${d.y})`);
+
+  // Update cluster hulls
+  clusterG.selectAll('*').remove();
+  Object.keys(themeCenters).forEach(theme => {
+    const pts = nodes.filter(n => n.theme === theme);
+    if (pts.length < 2) return;
+    const pad = 35;
+    const hullPts = [];
+    pts.forEach(p => {
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) {
+        hullPts.push([p.x + Math.cos(a) * pad, p.y + Math.sin(a) * pad]);
+      }
+    });
+    const hull = d3.polygonHull(hullPts);
+    if (hull) {
+      clusterG.append('path')
+        .attr('d', `M${hull.join('L')}Z`)
+        .attr('fill', themeColors[theme] || 'rgba(255,255,255,0.03)')
+        .attr('stroke', 'rgba(255,255,255,0.04)')
+        .attr('stroke-width', 1)
+        .attr('rx', 20);
+    }
+  });
+}
+
+// Drag
+function dragStart(event, d) {
+  if (!event.active) simulation.alphaTarget(0.1).restart();
+  d.fx = d.x; d.fy = d.y;
+}
+function dragged(event, d) { d.fx = event.x; d.fy = event.y; }
+function dragEnd(event, d) {
+  if (!event.active) simulation.alphaTarget(0);
+  d.fx = null; d.fy = null;
+}
+
+// Tooltip
+const tooltip = document.getElementById('tooltip');
+
+nodeEls.on('mouseenter', function(event, d) {
+  const [mx, my] = d3.pointer(event, document.getElementById('container'));
+  const langHTML = d.langTags.length
+    ? `<div class="tooltip-lang"><strong>Language patterns:</strong> ${d.langTags.join(' · ')}</div>`
+    : '';
+  const themeStyle = `background:${themeColors[d.theme]};color:${firmColors[d.firm]};border:1px solid ${firmColors[d.firm]}33`;
+  tooltip.innerHTML = `
+    <div class="tooltip-source">${d.source} · ${d.firm}</div>
+    <div class="tooltip-theme" style="${themeStyle}">${d.theme}</div>
+    <div class="tooltip-title">${d.title}</div>
+    ${langHTML}
+  `;
+  tooltip.style.left = (mx + 16) + 'px';
+  tooltip.style.top = (my - 10) + 'px';
+  if (mx > width * 0.6) tooltip.style.left = (mx - 360) + 'px';
+  if (my > height * 0.7) tooltip.style.top = (my - 160) + 'px';
+  tooltip.classList.add('visible');
+
+  // Highlight connected edges
+  edgeEls.attr('stroke-opacity', e =>
+    (e.source.id === d.id || e.target.id === d.id) ? 0.6 : 0.05);
+  nodeEls.select('circle').attr('fill-opacity', n =>
+    n.id === d.id ? 1 : (edges.some(e =>
+      (e.source.id === d.id && e.target.id === n.id) ||
+      (e.target.id === d.id && e.source.id === n.id)) ? 0.7 : 0.15));
+
+  // Show labels for this node and connected
+  const connected = new Set([d.id]);
+  edges.forEach(e => {
+    if (e.source.id === d.id) connected.add(e.target.id);
+    if (e.target.id === d.id) connected.add(e.source.id);
+  });
+  nodeEls.selectAll('text').attr('fill-opacity', n => connected.has(n.id) ? 0.9 : 0);
+})
+.on('mouseleave', function() {
+  tooltip.classList.remove('visible');
+  edgeEls.attr('stroke-opacity', activeLang ? e => e.lang === activeLang ? 0.5 : 0.04 : 0.15);
+  nodeEls.select('circle').attr('fill-opacity', 0.75);
+  nodeEls.selectAll('text').attr('fill-opacity', activeLang ? function(n) {
+    return n.langTags.includes(activeLang) ? 0.8 : 0;
+  } : 0);
+});
+
+// Build firm legend
+const firmLegend = document.getElementById('firmLegend');
+Object.entries(firmColors).forEach(([firm, color]) => {
+  const el = document.createElement('div');
+  el.className = 'legend-item';
+  el.innerHTML = `<div class="legend-dot" style="background:${color}"></div>${firm}`;
+  firmLegend.appendChild(el);
+});
+
+// Build language legend
+let activeLang = null;
+const langLegend = document.getElementById('langLegend');
+Object.entries(langPatterns).forEach(([name, info]) => {
+  const el = document.createElement('div');
+  el.className = 'legend-line-item';
+  el.innerHTML = `<div class="legend-line-swatch" style="background:${info.color}"></div>${name}`;
+  el.addEventListener('click', () => {
+    if (activeLang === name) {
+      activeLang = null;
+      el.classList.remove('active');
+      edgeEls.attr('stroke-opacity', 0.15);
+      nodeEls.select('circle').attr('fill-opacity', 0.75);
+      nodeEls.selectAll('text').attr('fill-opacity', 0);
+    } else {
+      activeLang = name;
+      document.querySelectorAll('.legend-line-item').forEach(x => x.classList.remove('active'));
+      el.classList.add('active');
+      edgeEls.attr('stroke-opacity', e => e.lang === name ? 0.5 : 0.04);
+      nodeEls.select('circle').attr('fill-opacity', d => d.langTags.includes(name) ? 1 : 0.12);
+      nodeEls.selectAll('text').attr('fill-opacity', d => d.langTags.includes(name) ? 0.8 : 0);
+    }
+  });
+  langLegend.appendChild(el);
+});
+
+// Initial zoom to fit
+setTimeout(() => {
+  const bounds = g.node().getBBox();
+  const pad = 100;
+  const fullWidth = bounds.width + pad * 2;
+  const fullHeight = bounds.height + pad * 2;
+  const scale = Math.min(width / fullWidth, height / fullHeight, 1.1);
+  const tx = width / 2 - (bounds.x + bounds.width / 2) * scale;
+  const ty = height / 2 - (bounds.y + bounds.height / 2) * scale;
+  svg.transition().duration(800)
+    .call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
+}, 1500);
+</script>
+</body>
+</html>
